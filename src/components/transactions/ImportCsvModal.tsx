@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Layers,
   Info,
+  Tag,
 } from 'lucide-react';
 import {
   parseNubankCsv,
@@ -20,6 +21,7 @@ import {
 import { formatCurrency, formatDate, MONTH_NAMES } from '../../utils';
 import { TransactionType } from '../../types';
 import { CreateTransactionDTO } from '../../hooks/useTransactions';
+import { useCompanyAliases } from '../../hooks/useCompanyAliases';
 import { toast } from 'sonner';
 
 interface ImportCsvModalProps {
@@ -55,12 +57,16 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
     [groups]
   );
 
+  const { aliases, addAlias, isAddingAlias } = useCompanyAliases();
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [items, setItems] = useState<ParsedCsvTransaction[]>([]);
   const [ignoredItems, setIgnoredItems] = useState<IgnoredCsvRow[]>([]);
   const [showIgnored, setShowIgnored] = useState(false);
+  const [savingAliasId, setSavingAliasId] = useState<string | null>(null);
+  const [isSavingBulkAliases, setIsSavingBulkAliases] = useState(false);
 
   // Filtros em lote para aplicar a todos os selecionados
   const [bulkType, setBulkType] = useState<TransactionType | ''>('');
@@ -100,7 +106,8 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
       try {
         const { validItems, ignoredItems: ignored } = parseNubankCsv(
           content,
-          selectedGroup || 'Dia a dia'
+          selectedGroup || 'Dia a dia',
+          aliases
         );
 
         if (validItems.length === 0 && ignored.length === 0) {
@@ -199,6 +206,81 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
     [selectedItems]
   );
 
+  // Verifica se um item tem o nome da empresa editado em relação ao título original e ainda sem apelido cadastrado
+  const canSaveAsAlias = (item: ParsedCsvTransaction) => {
+    const raw = item.originalTitle.trim();
+    const current = item.company.trim();
+    if (!raw || !current) return false;
+    if (raw.toLowerCase() === current.toLowerCase()) return false;
+    const alreadyExists = aliases.some(
+      (a) => a.rawName.trim().toLowerCase() === raw.toLowerCase()
+    );
+    return !alreadyExists;
+  };
+
+  // Deduplica por originalTitle para evitar criar apelido duplicado em lote
+  const pendingAliases = useMemo(() => {
+    const map = new Map<string, { rawName: string; displayName: string }>();
+    for (const item of items) {
+      if (canSaveAsAlias(item)) {
+        const key = item.originalTitle.trim().toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, {
+            rawName: item.originalTitle.trim(),
+            displayName: item.company.trim(),
+          });
+        }
+      }
+    }
+    return Array.from(map.values());
+  }, [items, aliases]);
+
+  const handleSaveSingleAlias = async (item: ParsedCsvTransaction) => {
+    const rawName = item.originalTitle.trim();
+    const displayName = item.company.trim();
+    if (!rawName || !displayName) return;
+
+    setSavingAliasId(item.id);
+    try {
+      await addAlias({ rawName, displayName });
+      // Atualiza automaticamente todas as linhas com o mesmo nome bruto
+      const normalized = rawName.toLowerCase();
+      setItems((prev) =>
+        prev.map((row) =>
+          row.originalTitle.trim().toLowerCase() === normalized
+            ? { ...row, company: displayName, aliasApplied: true }
+            : row
+        )
+      );
+    } catch {
+      // Toast já disparado pelo hook
+    } finally {
+      setSavingAliasId(null);
+    }
+  };
+
+  const handleSaveAllPendingAliases = async () => {
+    if (pendingAliases.length === 0) return;
+    setIsSavingBulkAliases(true);
+    try {
+      for (const alias of pendingAliases) {
+        await addAlias(alias);
+        const normalized = alias.rawName.toLowerCase();
+        setItems((prev) =>
+          prev.map((row) =>
+            row.originalTitle.trim().toLowerCase() === normalized
+              ? { ...row, company: alias.displayName, aliasApplied: true }
+              : row
+          )
+        );
+      }
+    } catch {
+      // Toast já disparado pelo hook
+    } finally {
+      setIsSavingBulkAliases(false);
+    }
+  };
+
   const handleImport = async () => {
     if (selectedItems.length === 0) {
       toast.warning('Selecione pelo menos uma transação para importar.');
@@ -206,7 +288,8 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
     }
 
     const payload: CreateTransactionDTO[] = selectedItems.map((item) => ({
-      name: item.name.trim() || 'Transação sem nome',
+      description: item.description.trim() || 'Sem descrição',
+      company: item.company.trim() || undefined,
       date: item.date,
       price: item.price,
       installments: item.installments,
@@ -451,7 +534,8 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
                     <tr>
                       <th className="p-2.5 w-8 text-center"></th>
                       <th className="p-2.5 w-24">Data</th>
-                      <th className="p-2.5 min-w-[180px]">Descrição</th>
+                      <th className="p-2.5 min-w-[160px]">Descrição</th>
+                      <th className="p-2.5 min-w-[160px]">Empresa</th>
                       <th className="p-2.5 w-32">Valor Total</th>
                       <th className="p-2.5 w-24">Tipo</th>
                       <th className="p-2.5 w-28">Grupo</th>
@@ -483,16 +567,53 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
                           {formatDate(item.date)}
                         </td>
 
-                        {/* Descrição (Editável) */}
+                        {/* Descrição (Editável, inicia vazia) */}
                         <td className="p-2.5">
                           <input
                             type="text"
-                            value={item.name}
+                            value={item.description}
                             onChange={(e) =>
-                              updateItemField(item.id, 'name', e.target.value)
+                              updateItemField(item.id, 'description', e.target.value)
                             }
+                            placeholder="Ex.: Compra do mês..."
                             className="w-full bg-slate-900/80 border border-slate-700/80 rounded px-2 py-1 text-slate-200 text-xs focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
                           />
+                        </td>
+
+                        {/* Empresa (Editável, preenchida pelo title ou apelido) */}
+                        <td className="p-2.5">
+                          <div className="space-y-1">
+                            <input
+                              type="text"
+                              value={item.company}
+                              onChange={(e) =>
+                                updateItemField(item.id, 'company', e.target.value)
+                              }
+                              placeholder="Empresa"
+                              className="w-full bg-slate-900/80 border border-slate-700/80 rounded px-2 py-1 text-slate-200 text-xs focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                            />
+                            {item.aliasApplied && (
+                              <span
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-950/60 text-emerald-400 border border-emerald-800/40"
+                                title={`Original no CSV: ${item.originalTitle}`}
+                              >
+                                <Tag className="w-2.5 h-2.5" />
+                                Apelido
+                              </span>
+                            )}
+                            {canSaveAsAlias(item) && (
+                              <button
+                                type="button"
+                                onClick={() => handleSaveSingleAlias(item)}
+                                disabled={isAddingAlias || savingAliasId === item.id}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-950/60 text-sky-400 border border-sky-800/50 hover:bg-sky-900/60 transition-colors"
+                                title={`Salvar "${item.originalTitle}" → "${item.company.trim()}" como apelido`}
+                              >
+                                <Tag className="w-2.5 h-2.5" />
+                                {savingAliasId === item.id ? 'Salvando...' : 'Salvar apelido'}
+                              </button>
+                            )}
+                          </div>
                         </td>
 
                         {/* Valor e Parcelas */}
@@ -583,6 +704,19 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
             >
               Cancelar
             </Button>
+
+            {file && pendingAliases.length > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleSaveAllPendingAliases}
+                isLoading={isSavingBulkAliases}
+                disabled={isImporting}
+              >
+                <Tag className="w-4 h-4 mr-1" />
+                <span>Salvar apelidos ({pendingAliases.length})</span>
+              </Button>
+            )}
 
             {file && (
               <Button

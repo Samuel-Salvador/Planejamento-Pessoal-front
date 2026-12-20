@@ -8,10 +8,11 @@ import { Button } from '../common/Button';
 import { Badge } from '../common/Badge';
 import { Transaction } from '../../types';
 import { formatCurrency, formatDate } from '../../utils';
-import { Tag, FileText } from 'lucide-react';
+import { Tag, FileText, Building2 } from 'lucide-react';
 
 const editSchema = z.object({
-  name: z.string().min(1, 'Informe o nome da transação'),
+  description: z.string().min(1, 'Informe a descrição da transação'),
+  company: z.string().optional(),
   category: z.string().optional(),
 });
 
@@ -21,7 +22,7 @@ interface EditTransactionModalProps {
   isOpen: boolean;
   onClose: () => void;
   transaction: Transaction | null;
-  onUpdateTransaction: (data: { id: number; name: string; category: string }) => Promise<any>;
+  onUpdateTransaction: (data: { id: number; description: string; company: string; category: string }) => Promise<any>;
 }
 
 export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
@@ -38,7 +39,8 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
   } = useForm<EditFormValues>({
     resolver: zodResolver(editSchema),
     defaultValues: {
-      name: '',
+      description: '',
+      company: '',
       category: '',
     },
   });
@@ -46,7 +48,8 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
   useEffect(() => {
     if (transaction) {
       reset({
-        name: transaction.name,
+        description: transaction.description,
+        company: transaction.company || '',
         category: transaction.category === 'Sem categoria' ? '' : transaction.category,
       });
     }
@@ -60,7 +63,8 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
     try {
       await onUpdateTransaction({
         id: transaction.id,
-        name: data.name.trim(),
+        description: data.description.trim(),
+        company: data.company?.trim() || '',
         category: formattedCategory,
       });
       onClose();
@@ -90,13 +94,22 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        {/* Nome */}
+        {/* Descrição */}
         <Input
-          label="Nome da Transação"
-          placeholder="Ex.: Supermercado, Aluguel"
+          label="Descrição"
+          placeholder="Ex.: Compra do mês, Aluguel"
           leftIcon={<FileText className="w-4 h-4 text-slate-400" />}
-          error={errors.name?.message}
-          {...register('name')}
+          error={errors.description?.message}
+          {...register('description')}
+        />
+
+        {/* Empresa */}
+        <Input
+          label="Empresa (Opcional)"
+          placeholder="Ex.: Supermercado X, Netflix"
+          leftIcon={<Building2 className="w-4 h-4 text-slate-400" />}
+          error={errors.company?.message}
+          {...register('company')}
         />
 
         {/* Categoria */}

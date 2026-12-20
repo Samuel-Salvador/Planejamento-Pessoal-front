@@ -15,13 +15,9 @@ export default defineConfig({
     open: true,
     proxy: {
       '/api': {
-        target: 'https://plan-pessoal-93978f82c0a7.herokuapp.com',
+        target: 'http://localhost:3030',
         changeOrigin: true,
-        secure: false,
         rewrite: (path) => path.replace(/^\/api/, ''),
-        headers: {
-          Origin: 'https://planejamento-pessoal.vercel.app',
-        },
       },
     },
   },

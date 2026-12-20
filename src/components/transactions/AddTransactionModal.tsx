@@ -10,7 +10,8 @@ import { TransactionType } from '../../types';
 import { CreateTransactionDTO } from '../../hooks/useTransactions';
 
 const transactionSchema = z.object({
-  name: z.string().min(1, 'Nome é obrigatório'),
+  description: z.string().min(1, 'Descrição é obrigatória'),
+  company: z.string().optional(),
   category: z.string().optional(),
   date: z.string().min(1, 'Data é obrigatória'),
   price: z.coerce.number().positive('Preço deve ser maior que zero'),
@@ -48,7 +49,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   } = useForm<TransactionFormValues>({
     resolver: zodResolver(transactionSchema),
     defaultValues: {
-      name: '',
+      description: '',
+      company: '',
       category: '',
       date: new Date().toISOString().split('T')[0],
       price: '' as any,
@@ -63,8 +65,11 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const onSubmit = async (data: TransactionFormValues) => {
     try {
       const formattedCategory = data.category?.trim() ? data.category.trim() : 'Sem categoria';
+      const formattedCompany = data.company?.trim() ? data.company.trim() : undefined;
       await onAddTransaction({
         ...data,
+        description: data.description.trim(),
+        company: formattedCompany,
         category: formattedCategory,
       });
       reset();
@@ -82,12 +87,20 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title="Adicionar Transação" maxWidth="md">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        {/* Nome */}
+        {/* Descrição */}
         <Input
-          label="Nome da Transação"
-          placeholder="Ex.: Mercado, Gasolina, Netflix"
-          error={errors.name?.message}
-          {...register('name')}
+          label="Descrição"
+          placeholder="Ex.: Compra do mês, Gasolina, Assinatura"
+          error={errors.description?.message}
+          {...register('description')}
+        />
+
+        {/* Empresa */}
+        <Input
+          label="Empresa (Opcional)"
+          placeholder="Ex.: Supermercado X, Posto Y, Netflix"
+          error={errors.company?.message}
+          {...register('company')}
         />
 
         {/* Categoria */}

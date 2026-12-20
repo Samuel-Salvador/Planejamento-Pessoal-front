@@ -23,8 +23,6 @@ export const DeleteTransactionModal: React.FC<DeleteTransactionModalProps> = ({
 }) => {
   if (!transaction) return null;
 
-  const isRefundable = transaction.type === 'Pix' || transaction.type === 'Débito';
-
   const handleConfirm = async () => {
     try {
       await onConfirmDelete(transaction);
@@ -41,19 +39,18 @@ export const DeleteTransactionModal: React.FC<DeleteTransactionModalProps> = ({
           <AlertTriangle className="w-5 h-5 flex-shrink-0 text-rose-400" />
           <p className="text-xs leading-relaxed">
             Tem certeza que deseja excluir esta transação?
-            {isRefundable && (
-              <span className="block mt-1 font-semibold text-emerald-400">
-                O valor de {formatCurrency(transaction.price)} será estornado ao seu saldo.
-              </span>
-            )}
           </p>
         </div>
 
         {/* Detalhes da transação */}
         <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl p-4 space-y-2.5 text-xs">
           <div className="flex justify-between items-center">
-            <span className="text-slate-400">Nome:</span>
-            <span className="font-semibold text-slate-100 text-sm">{transaction.name}</span>
+            <span className="text-slate-400">Descrição:</span>
+            <span className="font-semibold text-slate-100 text-sm">{transaction.description}</span>
+          </div>
+          <div className="flex justify-between items-center">
+            <span className="text-slate-400">Empresa:</span>
+            <span className="text-slate-200">{transaction.company || '—'}</span>
           </div>
           <div className="flex justify-between items-center">
             <span className="text-slate-400">Data:</span>

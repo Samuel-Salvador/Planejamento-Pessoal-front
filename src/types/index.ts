@@ -15,7 +15,8 @@ export interface User {
 
 export interface Transaction {
   id: number;
-  name: string;
+  description: string;
+  company?: string | null;
   date: string;
   price: number;
   installments: number;
@@ -28,8 +29,16 @@ export interface Transaction {
 
 export interface UpdateTransactionDTO {
   id: number;
-  name?: string;
+  description?: string;
+  company?: string;
   category?: string;
+}
+
+export interface CompanyAlias {
+  id: number;
+  userId: number;
+  rawName: string;
+  displayName: string;
 }
 
 export interface LoginResponse {

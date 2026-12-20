@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTransactions } from '../hooks/useTransactions';
-import { useUserActions } from '../hooks/useUserActions';
 import { Header } from '../components/layout/Header';
 import { MonthNavigator } from '../components/transactions/MonthNavigator';
 import { GroupSelector } from '../components/transactions/GroupSelector';
@@ -21,6 +20,7 @@ export const DashboardPage: React.FC = () => {
   const { user } = useAuth();
 
   // Cálculo inicial do mês/ano baseado no dia de fechamento da fatura
+  // O backend define o ciclo do mês M como [dia_fechamento/M, dia_fechamento/(M+1) - 1]
   const [currentDate] = useState(() => {
     const now = new Date();
     const day = now.getDate();
@@ -28,11 +28,11 @@ export const DashboardPage: React.FC = () => {
     let month = now.getMonth() + 1; // 1-12
     let year = now.getFullYear();
 
-    if (day >= closingDate) {
-      month += 1;
-      if (month > 12) {
-        month = 1;
-        year += 1;
+    if (day < closingDate) {
+      month -= 1;
+      if (month < 1) {
+        month = 12;
+        year -= 1;
       }
     }
     return { month, year };
@@ -50,7 +50,7 @@ export const DashboardPage: React.FC = () => {
   const [transactionToEdit, setTransactionToEdit] = useState<Transaction | null>(null);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState<boolean>(false);
 
-  // Hooks de Dados e Ações
+  // Hooks de Dados
   const {
     transactions,
     isLoading,
@@ -63,13 +63,6 @@ export const DashboardPage: React.FC = () => {
     creditTotal,
     debitTotal,
   } = useTransactions(month, year, selectedGroup);
-
-  const {
-    depositIncome,
-    isDepositing,
-    payInvoice,
-    isPayingInvoice,
-  } = useUserActions();
 
   // Navegação de Mês
   const handlePrevMonth = () => {
@@ -100,14 +93,10 @@ export const DashboardPage: React.FC = () => {
       {/* Header com Saldo e Menu */}
       <Header
         onOpenSettings={() => setIsSettingsModalOpen(true)}
-        onDepositIncome={() => depositIncome()}
-        onPayInvoice={() => payInvoice(creditTotal)}
-        isDepositing={isDepositing}
-        isPaying={isPayingInvoice}
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-6">
+      <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 xl:px-8 py-6 sm:py-8 space-y-6">
         {/* Barra Superior: Filtro de Grupo, Navegação de Mês e Botão de Adição */}
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -151,9 +140,9 @@ export const DashboardPage: React.FC = () => {
         <TotalsSummary creditTotal={creditTotal} debitTotal={debitTotal} />
 
         {/* Grid Principal: Tabela de Transações e Gráfico de Categorias */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          {/* Tabela de Transações (Ocupa 2 colunas no desktop) */}
-          <div className="lg:col-span-2 space-y-4">
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
+          {/* Tabela de Transações */}
+          <div className="min-w-0 space-y-4">
             <TransactionTable
               transactions={transactions}
               isLoading={isLoading}
@@ -162,8 +151,8 @@ export const DashboardPage: React.FC = () => {
             />
           </div>
 
-          {/* Gráfico Donut de Categorias (Ocupa 1 coluna no desktop) */}
-          <div className="lg:col-span-1">
+          {/* Gráfico Donut de Categorias */}
+          <div className="min-w-0">
             <CategoryDonutChart transactions={transactions} />
           </div>
         </div>

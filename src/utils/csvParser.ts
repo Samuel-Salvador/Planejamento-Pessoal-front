@@ -1,8 +1,11 @@
-import { TransactionType } from '../types';
+import { CompanyAlias, TransactionType } from '../types';
 
 export interface ParsedCsvTransaction {
   id: string;
-  name: string;
+  description: string;
+  company: string;
+  originalTitle: string;
+  aliasApplied: boolean;
   date: string;
   price: number;
   installments: number;
@@ -10,6 +13,30 @@ export interface ParsedCsvTransaction {
   type: TransactionType;
   group: string;
   selected: boolean;
+}
+
+/**
+ * Resolve o nome da empresa usando apelidos cadastrados pelo usuário
+ * (correspondência exata case-insensitive após trim).
+ */
+export function resolveCompanyAlias(
+  rawTitle: string,
+  aliases?: CompanyAlias[]
+): { company: string; matchedAlias: boolean } {
+  const cleaned = rawTitle.trim();
+  if (!aliases || aliases.length === 0) {
+    return { company: cleaned, matchedAlias: false };
+  }
+
+  const normalized = cleaned.toLowerCase();
+  const match = aliases.find(
+    (alias) => alias.rawName.trim().toLowerCase() === normalized
+  );
+
+  if (match) {
+    return { company: match.displayName.trim(), matchedAlias: true };
+  }
+  return { company: cleaned, matchedAlias: false };
 }
 
 export interface IgnoredCsvRow {
@@ -81,7 +108,8 @@ function parseCurrencyAmount(rawAmount: string): number {
  */
 export function parseNubankCsv(
   csvContent: string,
-  defaultGroup: string = 'Dia a dia'
+  defaultGroup: string = 'Dia a dia',
+  aliases?: CompanyAlias[]
 ): CsvParseResult {
   const lines = csvContent.split(/\r?\n/).filter((l) => l.trim().length > 0);
   if (lines.length < 2) {
@@ -141,10 +169,14 @@ export function parseNubankCsv(
       if (currentInstallment === 1) {
         // Primeira parcela: multiplica pelo total de parcelas para o backend dividir corretamente
         const totalPrice = Math.round(parsedPrice * totalInstallments * 100) / 100;
+        const resolved = resolveCompanyAlias(cleanTitle, aliases);
 
         validItems.push({
           id: `csv_${i}_${Date.now()}`,
-          name: cleanTitle,
+          description: '',
+          company: resolved.company,
+          originalTitle: cleanTitle,
+          aliasApplied: resolved.matchedAlias,
           date,
           price: totalPrice,
           installments: totalInstallments,
@@ -164,9 +196,14 @@ export function parseNubankCsv(
       }
     } else {
       // Transação à vista (1x)
+      const cleanedTitle = title.trim();
+      const resolved = resolveCompanyAlias(cleanedTitle, aliases);
       validItems.push({
         id: `csv_${i}_${Date.now()}`,
-        name: title.trim(),
+        description: '',
+        company: resolved.company,
+        originalTitle: cleanedTitle,
+        aliasApplied: resolved.matchedAlias,
         date,
         price: parsedPrice,
         installments: 1,

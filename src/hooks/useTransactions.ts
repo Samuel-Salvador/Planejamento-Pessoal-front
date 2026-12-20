@@ -5,7 +5,8 @@ import { useAuth } from '../context/AuthContext';
 import { toast } from 'sonner';
 
 export interface CreateTransactionDTO {
-  name: string;
+  description: string;
+  company?: string;
   date: string;
   price: number;
   installments: number;
@@ -15,7 +16,7 @@ export interface CreateTransactionDTO {
 }
 
 export function useTransactions(month: number, year: number, group: string) {
-  const { user, userId, refetchUser } = useAuth();
+  const { user, userId } = useAuth();
   const queryClient = useQueryClient();
 
   const isGroupFilter = group && group !== 'Dia a dia';
@@ -40,15 +41,6 @@ export function useTransactions(month: number, year: number, group: string) {
     mutationFn: async (data: CreateTransactionDTO) => {
       if (!userId || !user) throw new Error('Usuário não autenticado');
 
-      // Se for Débito ou Pix, debitar do saldo do usuário conforme regra original
-      if (data.type === 'Débito' || data.type === 'Pix') {
-        const newBalance = (user.balance || 0) - Number(data.price);
-        await api.put(`users/${userId}`, {
-          balance: newBalance,
-          invoiceClosingDate: user.invoiceClosingDate,
-        });
-      }
-
       const response = await api.post<Transaction>('transactions', {
         ...data,
         price: Number(data.price),
@@ -61,7 +53,6 @@ export function useTransactions(month: number, year: number, group: string) {
     onSuccess: async () => {
       toast.success('Transação adicionada com sucesso!');
       await queryClient.invalidateQueries({ queryKey: ['transactions'] });
-      await refetchUser();
     },
     onError: (error: any) => {
       console.error('Erro ao adicionar transação:', error);
@@ -73,22 +64,12 @@ export function useTransactions(month: number, year: number, group: string) {
     mutationFn: async (transaction: Transaction) => {
       if (!userId || !user) throw new Error('Usuário não autenticado');
 
-      // Se for Débito ou Pix, estornar o valor ao saldo do usuário conforme regra original
-      if (transaction.type === 'Débito' || transaction.type === 'Pix') {
-        const newBalance = (user.balance || 0) + Number(transaction.price);
-        await api.put(`users/${userId}`, {
-          balance: newBalance,
-          invoiceClosingDate: user.invoiceClosingDate,
-        });
-      }
-
       await api.delete(`transactions/${transaction.id}`);
       return transaction.id;
     },
     onSuccess: async () => {
       toast.success('Transação removida com sucesso!');
       await queryClient.invalidateQueries({ queryKey: ['transactions'] });
-      await refetchUser();
     },
     onError: (error: any) => {
       console.error('Erro ao remover transação:', error);
@@ -97,11 +78,12 @@ export function useTransactions(month: number, year: number, group: string) {
   });
 
   const updateTransactionMutation = useMutation({
-    mutationFn: async (data: { id: number; name?: string; category?: string }) => {
+    mutationFn: async (data: { id: number; description?: string; company?: string; category?: string }) => {
       if (!userId || !user) throw new Error('Usuário não autenticado');
 
       const response = await api.put<Transaction>(`transactions/${data.id}`, {
-        name: data.name?.trim(),
+        description: data.description?.trim(),
+        company: data.company !== undefined ? data.company.trim() : undefined,
         category: data.category?.trim() || 'Sem categoria',
       });
 
@@ -138,19 +120,6 @@ export function useTransactions(month: number, year: number, group: string) {
         );
       }
 
-      // Se houver transações do tipo Débito ou Pix, debitar do saldo do usuário conforme regra de negócio
-      const debitSum = items
-        .filter((t) => t.type === 'Débito' || t.type === 'Pix')
-        .reduce((acc, curr) => acc + Number(curr.price), 0);
-
-      if (debitSum > 0) {
-        const newBalance = (user.balance || 0) - debitSum;
-        await api.put(`users/${userId}`, {
-          balance: newBalance,
-          invoiceClosingDate: user.invoiceClosingDate,
-        });
-      }
-
       const payload = items.map((item) => ({
         ...item,
         price: Number(item.price),
@@ -164,7 +133,6 @@ export function useTransactions(month: number, year: number, group: string) {
     onSuccess: async (data) => {
       toast.success(`${data.length} transações importadas com sucesso!`);
       await queryClient.invalidateQueries({ queryKey: ['transactions'] });
-      await refetchUser();
     },
     onError: (error: any) => {
       console.error('Erro ao importar transações em lote:', error);

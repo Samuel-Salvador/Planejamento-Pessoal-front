@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-// Em desenvolvimento (localhost), usa o proxy /api/ do Vite para contornar o bloqueio de CORS do backend Heroku.
+// Em desenvolvimento (localhost), usa o proxy /api/ do Vite apontando para o backend local (localhost:3030).
 // Em produção (Vercel), usa a URL direta configurada no .env ou padrão Heroku.
 const baseURL = import.meta.env.DEV
   ? '/api/'

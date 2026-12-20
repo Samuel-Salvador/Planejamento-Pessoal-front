@@ -41,44 +41,6 @@ export function useUserActions() {
     },
   });
 
-  const depositIncomeMutation = useMutation({
-    mutationFn: async () => {
-      if (!userId || !user) throw new Error('Usuário não autenticado');
-      const newBalance = Number(user.balance || 0) + Number(user.income || 0);
-      await api.put(`users/${userId}`, {
-        balance: newBalance,
-        invoiceClosingDate: user.invoiceClosingDate,
-      });
-      return newBalance;
-    },
-    onSuccess: async () => {
-      toast.success('Salário adicionado ao saldo!');
-      await refetchUser();
-    },
-    onError: () => {
-      toast.error('Erro ao adicionar salário.');
-    },
-  });
-
-  const payInvoiceMutation = useMutation({
-    mutationFn: async (invoiceTotal: number) => {
-      if (!userId || !user) throw new Error('Usuário não autenticado');
-      const newBalance = Number(user.balance || 0) - Number(invoiceTotal);
-      await api.put(`users/${userId}`, {
-        balance: newBalance,
-        invoiceClosingDate: user.invoiceClosingDate,
-      });
-      return newBalance;
-    },
-    onSuccess: async () => {
-      toast.success('Fatura debitada do saldo!');
-      await refetchUser();
-    },
-    onError: () => {
-      toast.error('Erro ao debitar fatura.');
-    },
-  });
-
   const addGroupMutation = useMutation({
     mutationFn: async (groupName: string) => {
       if (!userId || !user) throw new Error('Usuário não autenticado');
@@ -134,10 +96,6 @@ export function useUserActions() {
   return {
     updateProfile: updateProfileMutation.mutateAsync,
     isUpdatingProfile: updateProfileMutation.isPending,
-    depositIncome: depositIncomeMutation.mutateAsync,
-    isDepositing: depositIncomeMutation.isPending,
-    payInvoice: payInvoiceMutation.mutateAsync,
-    isPayingInvoice: payInvoiceMutation.isPending,
     addGroup: addGroupMutation.mutateAsync,
     isAddingGroup: addGroupMutation.isPending,
     removeGroup: removeGroupMutation.mutateAsync,
