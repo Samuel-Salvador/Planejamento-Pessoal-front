@@ -57,7 +57,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
     [groups]
   );
 
-  const { aliases, addAlias, isAddingAlias } = useCompanyAliases();
+  const { aliases, addAlias, updateAlias, isAddingAlias, isUpdatingAlias } = useCompanyAliases();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -206,35 +206,69 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
     [selectedItems]
   );
 
-  // Verifica se um item tem o nome da empresa editado em relação ao título original e ainda sem apelido cadastrado
-  const canSaveAsAlias = (item: ParsedCsvTransaction) => {
-    const raw = item.originalTitle.trim();
-    const current = item.company.trim();
-    if (!raw || !current) return false;
-    if (raw.toLowerCase() === current.toLowerCase()) return false;
-    const alreadyExists = aliases.some(
-      (a) => a.rawName.trim().toLowerCase() === raw.toLowerCase()
-    );
-    return !alreadyExists;
-  };
-
   const normalizeDefaultCategory = (category: string) => {
     const trimmed = category.trim();
     if (!trimmed || trimmed.toLowerCase() === 'sem categoria') return undefined;
     return trimmed;
   };
 
-  // Deduplica por originalTitle para evitar criar apelido duplicado em lote
+  const findExistingAlias = (rawTitle: string) => {
+    const normalized = rawTitle.trim().toLowerCase();
+    return aliases.find((a) => a.rawName.trim().toLowerCase() === normalized);
+  };
+
+  // Retorna se o item tem alteração de empresa e/ou categoria ainda não salva no apelido
+  const getAliasPendingAction = (
+    item: ParsedCsvTransaction
+  ): {
+    mode: 'create' | 'update';
+    existingId?: number;
+    companyChanged: boolean;
+    categoryChanged: boolean;
+  } | null => {
+    const raw = item.originalTitle.trim();
+    const currentCompany = item.company.trim();
+    const currentCategory = normalizeDefaultCategory(item.category);
+    if (!raw || !currentCompany) return null;
+
+    const existing = findExistingAlias(raw);
+    if (existing) {
+      const companyChanged = existing.displayName.trim() !== currentCompany;
+      const categoryChanged = (existing.defaultCategory?.trim() || undefined) !== currentCategory;
+      if (companyChanged || categoryChanged) {
+        return { mode: 'update', existingId: existing.id, companyChanged, categoryChanged };
+      }
+      return null;
+    }
+
+    const companyChangedFromRaw = raw.toLowerCase() !== currentCompany.toLowerCase();
+    const categoryChanged = !!currentCategory;
+    if (companyChangedFromRaw || categoryChanged) {
+      return { mode: 'create', companyChanged: companyChangedFromRaw, categoryChanged };
+    }
+    return null;
+  };
+
+  // Deduplica por originalTitle para evitar criar/atualizar apelido duplicado em lote
   const pendingAliases = useMemo(() => {
     const map = new Map<
       string,
-      { rawName: string; displayName: string; defaultCategory?: string }
+      {
+        mode: 'create' | 'update';
+        existingId?: number;
+        rawName: string;
+        displayName: string;
+        defaultCategory?: string;
+      }
     >();
     for (const item of items) {
-      if (canSaveAsAlias(item)) {
+      const action = getAliasPendingAction(item);
+      if (action) {
         const key = item.originalTitle.trim().toLowerCase();
         if (!map.has(key)) {
           map.set(key, {
+            mode: action.mode,
+            existingId: action.existingId,
             rawName: item.originalTitle.trim(),
             displayName: item.company.trim(),
             defaultCategory: normalizeDefaultCategory(item.category),
@@ -249,11 +283,21 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
     const rawName = item.originalTitle.trim();
     const displayName = item.company.trim();
     const defaultCategory = normalizeDefaultCategory(item.category);
-    if (!rawName || !displayName) return;
+    const action = getAliasPendingAction(item);
+    if (!rawName || !displayName || !action) return;
 
     setSavingAliasId(item.id);
     try {
-      await addAlias({ rawName, displayName, defaultCategory });
+      if (action.mode === 'update' && action.existingId) {
+        await updateAlias({
+          id: action.existingId,
+          rawName,
+          displayName,
+          defaultCategory,
+        });
+      } else {
+        await addAlias({ rawName, displayName, defaultCategory });
+      }
       // Atualiza automaticamente todas as linhas com o mesmo nome bruto
       const normalized = rawName.toLowerCase();
       setItems((prev) =>
@@ -280,7 +324,20 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
     setIsSavingBulkAliases(true);
     try {
       for (const alias of pendingAliases) {
-        await addAlias(alias);
+        if (alias.mode === 'update' && alias.existingId) {
+          await updateAlias({
+            id: alias.existingId,
+            rawName: alias.rawName,
+            displayName: alias.displayName,
+            defaultCategory: alias.defaultCategory,
+          });
+        } else {
+          await addAlias({
+            rawName: alias.rawName,
+            displayName: alias.displayName,
+            defaultCategory: alias.defaultCategory,
+          });
+        }
         const normalized = alias.rawName.toLowerCase();
         setItems((prev) =>
           prev.map((row) =>
@@ -622,22 +679,31 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
                                 Apelido
                               </span>
                             )}
-                            {canSaveAsAlias(item) && (
-                              <button
-                                type="button"
-                                onClick={() => handleSaveSingleAlias(item)}
-                                disabled={isAddingAlias || savingAliasId === item.id}
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-950/60 text-sky-400 border border-sky-800/50 hover:bg-sky-900/60 transition-colors"
-                                title={
-                                  normalizeDefaultCategory(item.category)
-                                    ? `Salvar "${item.originalTitle}" → "${item.company.trim()}" (categoria: ${normalizeDefaultCategory(item.category)}) como apelido`
-                                    : `Salvar "${item.originalTitle}" → "${item.company.trim()}" como apelido`
-                                }
-                              >
-                                <Tag className="w-2.5 h-2.5" />
-                                {savingAliasId === item.id ? 'Salvando...' : 'Salvar apelido'}
-                              </button>
-                            )}
+                            {(() => {
+                              const action = getAliasPendingAction(item);
+                              if (!action || !action.companyChanged) return null;
+                              const cat = normalizeDefaultCategory(item.category);
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSaveSingleAlias(item)}
+                                  disabled={isAddingAlias || isUpdatingAlias || savingAliasId === item.id}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-950/60 text-sky-400 border border-sky-800/50 hover:bg-sky-900/60 transition-colors"
+                                  title={
+                                    cat
+                                      ? `${action.mode === 'update' ? 'Atualizar' : 'Salvar'} "${item.originalTitle}" → "${item.company.trim()}" (categoria: ${cat})`
+                                      : `${action.mode === 'update' ? 'Atualizar' : 'Salvar'} "${item.originalTitle}" → "${item.company.trim()}" como apelido`
+                                  }
+                                >
+                                  <Tag className="w-2.5 h-2.5" />
+                                  {savingAliasId === item.id
+                                    ? 'Salvando...'
+                                    : action.mode === 'update'
+                                    ? 'Atualizar apelido'
+                                    : 'Salvar apelido'}
+                                </button>
+                              );
+                            })()}
                           </div>
                         </td>
 
@@ -689,17 +755,53 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
                           </select>
                         </td>
 
-                        {/* Categoria (Editável) */}
+                        {/* Categoria (Editável, preenchida pela categoria padrão do apelido quando existir) */}
                         <td className="p-2.5">
-                          <input
-                            type="text"
-                            value={item.category}
-                            onChange={(e) =>
-                              updateItemField(item.id, 'category', e.target.value)
-                            }
-                            placeholder="Sem categoria"
-                            className="w-full bg-slate-900/80 border border-slate-700/80 rounded px-2 py-1 text-slate-200 text-xs focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
-                          />
+                          <div className="space-y-1">
+                            <input
+                              type="text"
+                              value={item.category}
+                              onChange={(e) =>
+                                updateItemField(item.id, 'category', e.target.value)
+                              }
+                              placeholder="Sem categoria"
+                              className="w-full bg-slate-900/80 border border-slate-700/80 rounded px-2 py-1 text-slate-200 text-xs focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                            />
+                            {(() => {
+                              const existing = findExistingAlias(item.originalTitle);
+                              const currentCat = normalizeDefaultCategory(item.category);
+                              const hasSavedDefault =
+                                existing?.defaultCategory &&
+                                currentCat &&
+                                existing.defaultCategory.trim().toLowerCase() === currentCat.toLowerCase();
+                              if (hasSavedDefault) {
+                                return (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-950/60 text-emerald-400 border border-emerald-800/40">
+                                    <Tag className="w-2.5 h-2.5" />
+                                    Padrão
+                                  </span>
+                                );
+                              }
+                              const action = getAliasPendingAction(item);
+                              if (!action || !action.categoryChanged || !currentCat) return null;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSaveSingleAlias(item)}
+                                  disabled={isAddingAlias || isUpdatingAlias || savingAliasId === item.id}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-950/60 text-sky-400 border border-sky-800/50 hover:bg-sky-900/60 transition-colors"
+                                  title={`Salvar "${currentCat}" como categoria padrão de "${item.company.trim()}"`}
+                                >
+                                  <Tag className="w-2.5 h-2.5" />
+                                  {savingAliasId === item.id
+                                    ? 'Salvando...'
+                                    : action.mode === 'update'
+                                    ? 'Atualizar padrão'
+                                    : 'Salvar padrão'}
+                                </button>
+                              );
+                            })()}
+                          </div>
                         </td>
                       </tr>
                     ))}

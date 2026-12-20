@@ -392,8 +392,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 </p>
               </div>
 
-              <form onSubmit={handleAddAlias} className="space-y-3 bg-slate-950/40 border border-slate-800/80 rounded-xl p-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <form onSubmit={handleAddAlias} className="space-y-3.5 bg-slate-950/40 border border-slate-800/80 rounded-xl p-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
                   <Input
                     label="Nome no CSV"
                     placeholder="Ex.: Ifood**acasadalu"
@@ -406,15 +406,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     value={newDisplayName}
                     onChange={(e) => setNewDisplayName(e.target.value)}
                   />
-                  <Input
-                    label="Categoria Padrão (Opcional)"
-                    placeholder="Ex.: Ifood"
-                    value={newDefaultCategory}
-                    onChange={(e) => setNewDefaultCategory(e.target.value)}
-                  />
                 </div>
-                <div className="flex justify-end">
-                  <Button type="submit" isLoading={isAddingAlias} size="sm">
+                <div className="flex flex-col sm:flex-row sm:items-end gap-3.5">
+                  <div className="flex-1">
+                    <Input
+                      label="Categoria Padrão"
+                      placeholder="Ex.: Ifood (opcional)"
+                      value={newDefaultCategory}
+                      onChange={(e) => setNewDefaultCategory(e.target.value)}
+                    />
+                  </div>
+                  <Button type="submit" isLoading={isAddingAlias} className="whitespace-nowrap sm:mb-[1px]">
                     Adicionar Apelido
                   </Button>
                 </div>
