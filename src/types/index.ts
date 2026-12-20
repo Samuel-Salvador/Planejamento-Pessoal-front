@@ -39,6 +39,7 @@ export interface CompanyAlias {
   userId: number;
   rawName: string;
   displayName: string;
+  defaultCategory?: string | null;
 }
 
 export interface LoginResponse {

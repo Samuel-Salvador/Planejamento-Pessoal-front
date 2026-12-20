@@ -218,9 +218,18 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
     return !alreadyExists;
   };
 
+  const normalizeDefaultCategory = (category: string) => {
+    const trimmed = category.trim();
+    if (!trimmed || trimmed.toLowerCase() === 'sem categoria') return undefined;
+    return trimmed;
+  };
+
   // Deduplica por originalTitle para evitar criar apelido duplicado em lote
   const pendingAliases = useMemo(() => {
-    const map = new Map<string, { rawName: string; displayName: string }>();
+    const map = new Map<
+      string,
+      { rawName: string; displayName: string; defaultCategory?: string }
+    >();
     for (const item of items) {
       if (canSaveAsAlias(item)) {
         const key = item.originalTitle.trim().toLowerCase();
@@ -228,6 +237,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
           map.set(key, {
             rawName: item.originalTitle.trim(),
             displayName: item.company.trim(),
+            defaultCategory: normalizeDefaultCategory(item.category),
           });
         }
       }
@@ -238,17 +248,23 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
   const handleSaveSingleAlias = async (item: ParsedCsvTransaction) => {
     const rawName = item.originalTitle.trim();
     const displayName = item.company.trim();
+    const defaultCategory = normalizeDefaultCategory(item.category);
     if (!rawName || !displayName) return;
 
     setSavingAliasId(item.id);
     try {
-      await addAlias({ rawName, displayName });
+      await addAlias({ rawName, displayName, defaultCategory });
       // Atualiza automaticamente todas as linhas com o mesmo nome bruto
       const normalized = rawName.toLowerCase();
       setItems((prev) =>
         prev.map((row) =>
           row.originalTitle.trim().toLowerCase() === normalized
-            ? { ...row, company: displayName, aliasApplied: true }
+            ? {
+                ...row,
+                company: displayName,
+                category: defaultCategory || row.category,
+                aliasApplied: true,
+              }
             : row
         )
       );
@@ -269,7 +285,12 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
         setItems((prev) =>
           prev.map((row) =>
             row.originalTitle.trim().toLowerCase() === normalized
-              ? { ...row, company: alias.displayName, aliasApplied: true }
+              ? {
+                  ...row,
+                  company: alias.displayName,
+                  category: alias.defaultCategory || row.category,
+                  aliasApplied: true,
+                }
               : row
           )
         );
@@ -607,7 +628,11 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
                                 onClick={() => handleSaveSingleAlias(item)}
                                 disabled={isAddingAlias || savingAliasId === item.id}
                                 className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-950/60 text-sky-400 border border-sky-800/50 hover:bg-sky-900/60 transition-colors"
-                                title={`Salvar "${item.originalTitle}" → "${item.company.trim()}" como apelido`}
+                                title={
+                                  normalizeDefaultCategory(item.category)
+                                    ? `Salvar "${item.originalTitle}" → "${item.company.trim()}" (categoria: ${normalizeDefaultCategory(item.category)}) como apelido`
+                                    : `Salvar "${item.originalTitle}" → "${item.company.trim()}" como apelido`
+                                }
                               >
                                 <Tag className="w-2.5 h-2.5" />
                                 {savingAliasId === item.id ? 'Salvando...' : 'Salvar apelido'}

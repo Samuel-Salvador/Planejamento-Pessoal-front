@@ -62,9 +62,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   // Alias form state
   const [newRawName, setNewRawName] = useState<string>('');
   const [newDisplayName, setNewDisplayName] = useState<string>('');
+  const [newDefaultCategory, setNewDefaultCategory] = useState<string>('');
   const [editingAliasId, setEditingAliasId] = useState<number | null>(null);
   const [editRawName, setEditRawName] = useState<string>('');
   const [editDisplayName, setEditDisplayName] = useState<string>('');
+  const [editDefaultCategory, setEditDefaultCategory] = useState<string>('');
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -119,24 +121,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
       await addAlias({
         rawName: newRawName.trim(),
         displayName: newDisplayName.trim(),
+        defaultCategory: newDefaultCategory.trim() || undefined,
       });
       setNewRawName('');
       setNewDisplayName('');
+      setNewDefaultCategory('');
     } catch {
       // Toast disparado no hook
     }
   };
 
-  const handleStartEditAlias = (id: number, rawName: string, displayName: string) => {
+  const handleStartEditAlias = (
+    id: number,
+    rawName: string,
+    displayName: string,
+    defaultCategory?: string | null
+  ) => {
     setEditingAliasId(id);
     setEditRawName(rawName);
     setEditDisplayName(displayName);
+    setEditDefaultCategory(defaultCategory || '');
   };
 
   const handleCancelEditAlias = () => {
     setEditingAliasId(null);
     setEditRawName('');
     setEditDisplayName('');
+    setEditDefaultCategory('');
   };
 
   const handleSaveEditAlias = async (id: number) => {
@@ -149,6 +160,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
         id,
         rawName: editRawName.trim(),
         displayName: editDisplayName.trim(),
+        defaultCategory: editDefaultCategory.trim() || undefined,
       });
       handleCancelEditAlias();
     } catch {
@@ -381,7 +393,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               </div>
 
               <form onSubmit={handleAddAlias} className="space-y-3 bg-slate-950/40 border border-slate-800/80 rounded-xl p-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <Input
                     label="Nome no CSV"
                     placeholder="Ex.: Ifood**acasadalu"
@@ -393,6 +405,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     placeholder="Ex.: A casa da Lu"
                     value={newDisplayName}
                     onChange={(e) => setNewDisplayName(e.target.value)}
+                  />
+                  <Input
+                    label="Categoria Padrão (Opcional)"
+                    placeholder="Ex.: Ifood"
+                    value={newDefaultCategory}
+                    onChange={(e) => setNewDefaultCategory(e.target.value)}
                   />
                 </div>
                 <div className="flex justify-end">
@@ -419,7 +437,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       >
                         {isEditing ? (
                           <div className="space-y-2.5">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                               <input
                                 type="text"
                                 value={editRawName}
@@ -432,6 +450,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                                 value={editDisplayName}
                                 onChange={(e) => setEditDisplayName(e.target.value)}
                                 placeholder="Nome da Empresa"
+                                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:ring-1 focus:ring-emerald-500"
+                              />
+                              <input
+                                type="text"
+                                value={editDefaultCategory}
+                                onChange={(e) => setEditDefaultCategory(e.target.value)}
+                                placeholder="Categoria padrão"
                                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:ring-1 focus:ring-emerald-500"
                               />
                             </div>
@@ -457,19 +482,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                           </div>
                         ) : (
                           <div className="flex items-center justify-between gap-3">
-                            <div className="min-w-0 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2.5">
+                            <div className="min-w-0 flex flex-wrap items-center gap-1.5 sm:gap-2">
                               <span className="font-mono text-xs text-slate-300 bg-slate-950/70 px-2 py-0.5 rounded border border-slate-800 break-all" title={alias.rawName}>
                                 {alias.rawName}
                               </span>
-                              <span className="hidden sm:inline text-slate-600">→</span>
+                              <span className="text-slate-600">→</span>
                               <span className="font-medium text-emerald-400 break-words" title={alias.displayName}>
                                 {alias.displayName}
                               </span>
+                              {alias.defaultCategory && (
+                                <span
+                                  className="text-[11px] text-slate-300 bg-slate-800/80 border border-slate-700/70 px-2 py-0.5 rounded-full"
+                                  title="Categoria padrão"
+                                >
+                                  {alias.defaultCategory}
+                                </span>
+                              )}
                             </div>
                             <div className="flex items-center gap-1 flex-shrink-0">
                               <button
                                 type="button"
-                                onClick={() => handleStartEditAlias(alias.id, alias.rawName, alias.displayName)}
+                                onClick={() =>
+                                  handleStartEditAlias(
+                                    alias.id,
+                                    alias.rawName,
+                                    alias.displayName,
+                                    alias.defaultCategory
+                                  )
+                                }
                                 className="text-slate-500 hover:text-emerald-400 p-1.5 rounded-lg hover:bg-emerald-950/30 transition-colors"
                                 title="Editar apelido"
                                 aria-label={`Editar apelido ${alias.rawName}`}

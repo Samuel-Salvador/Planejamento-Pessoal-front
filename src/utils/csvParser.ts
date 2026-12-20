@@ -22,10 +22,10 @@ export interface ParsedCsvTransaction {
 export function resolveCompanyAlias(
   rawTitle: string,
   aliases?: CompanyAlias[]
-): { company: string; matchedAlias: boolean } {
+): { company: string; category: string; matchedAlias: boolean } {
   const cleaned = rawTitle.trim();
   if (!aliases || aliases.length === 0) {
-    return { company: cleaned, matchedAlias: false };
+    return { company: cleaned, category: 'Sem categoria', matchedAlias: false };
   }
 
   const normalized = cleaned.toLowerCase();
@@ -34,9 +34,13 @@ export function resolveCompanyAlias(
   );
 
   if (match) {
-    return { company: match.displayName.trim(), matchedAlias: true };
+    return {
+      company: match.displayName.trim(),
+      category: match.defaultCategory?.trim() || 'Sem categoria',
+      matchedAlias: true,
+    };
   }
-  return { company: cleaned, matchedAlias: false };
+  return { company: cleaned, category: 'Sem categoria', matchedAlias: false };
 }
 
 export interface IgnoredCsvRow {
@@ -180,7 +184,7 @@ export function parseNubankCsv(
           date,
           price: totalPrice,
           installments: totalInstallments,
-          category: 'Sem categoria',
+          category: resolved.category,
           type: 'Crédito',
           group: defaultGroup,
           selected: true,
@@ -207,7 +211,7 @@ export function parseNubankCsv(
         date,
         price: parsedPrice,
         installments: 1,
-        category: 'Sem categoria',
+        category: resolved.category,
         type: 'Crédito',
         group: defaultGroup,
         selected: true,

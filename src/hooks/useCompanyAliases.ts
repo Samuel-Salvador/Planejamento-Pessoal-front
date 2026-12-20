@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 export interface SaveCompanyAliasDTO {
   rawName: string;
   displayName: string;
+  defaultCategory?: string;
 }
 
 export function useCompanyAliases() {
@@ -32,6 +33,7 @@ export function useCompanyAliases() {
         userId,
         rawName: data.rawName.trim(),
         displayName: data.displayName.trim(),
+        defaultCategory: data.defaultCategory?.trim() || null,
       });
       return response.data;
     },
@@ -46,10 +48,11 @@ export function useCompanyAliases() {
   });
 
   const updateAliasMutation = useMutation({
-    mutationFn: async (data: { id: number; rawName: string; displayName: string }) => {
+    mutationFn: async (data: { id: number; rawName: string; displayName: string; defaultCategory?: string }) => {
       const response = await api.put<CompanyAlias>(`company-aliases/${data.id}`, {
         rawName: data.rawName.trim(),
         displayName: data.displayName.trim(),
+        defaultCategory: data.defaultCategory?.trim() || null,
       });
       return response.data;
     },
