@@ -8,6 +8,10 @@
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
+  input[type="checkbox"] {
+    @apply accent-emerald-600;
+  }
+
   /* Custom styling for scrollbar */
   ::-webkit-scrollbar {
     width: 8px;

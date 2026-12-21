@@ -388,7 +388,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               <div>
                 <h4 className="text-base font-semibold text-slate-100 mb-1">Apelidos de Empresas</h4>
                 <p className="text-sm text-slate-400 leading-relaxed">
-                  Mapeie nomes que vêm no CSV (ex.: <span className="text-slate-200 font-mono text-xs bg-slate-800/80 px-1.5 py-0.5 rounded">Ifood**acasadalu</span>) para o nome da empresa desejado (ex.: <span className="text-emerald-400 font-medium">A casa da Lu</span>). A comparação ignora maiúsculas e minúsculas.
+                  Mapeie trechos de nomes que vêm no CSV (ex.: <span className="text-slate-200 font-mono text-xs bg-slate-800/80 px-1.5 py-0.5 rounded">Uber</span>) para o nome da empresa desejado (ex.: <span className="text-emerald-400 font-medium">Uber</span>). Toda empresa que <strong className="text-slate-200">contiver</strong> o texto informado será substituída, ignorando maiúsculas e minúsculas.
                 </p>
               </div>
 

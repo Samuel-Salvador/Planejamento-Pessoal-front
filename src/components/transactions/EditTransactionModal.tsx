@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -6,8 +6,10 @@ import { Modal } from '../common/Modal';
 import { Input } from '../common/Input';
 import { Button } from '../common/Button';
 import { Badge } from '../common/Badge';
+import { AliasOptionFields } from './AliasOptionFields';
 import { Transaction } from '../../types';
 import { formatCurrency, formatDate } from '../../utils';
+import { useCompanyAliases } from '../../hooks/useCompanyAliases';
 import { Tag, FileText, Building2 } from 'lucide-react';
 
 const editSchema = z.object({
@@ -31,9 +33,16 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
   transaction,
   onUpdateTransaction,
 }) => {
+  const { addAlias } = useCompanyAliases();
+
+  const [saveAlias, setSaveAlias] = useState(false);
+  const [aliasRawName, setAliasRawName] = useState('');
+  const [aliasError, setAliasError] = useState<string | null>(null);
+
   const {
     register,
     handleSubmit,
+    watch,
     reset,
     formState: { errors, isSubmitting },
   } = useForm<EditFormValues>({
@@ -45,6 +54,15 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
     },
   });
 
+  const watchedCompany = watch('company');
+  const watchedCategory = watch('category');
+
+  const resetAliasState = () => {
+    setSaveAlias(false);
+    setAliasRawName('');
+    setAliasError(null);
+  };
+
   useEffect(() => {
     if (transaction) {
       reset({
@@ -52,31 +70,74 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
         company: transaction.company || '',
         category: transaction.category === 'Sem categoria' ? '' : transaction.category,
       });
+      resetAliasState();
     }
   }, [transaction, reset]);
+
+  const handleToggleSaveAlias = (checked: boolean) => {
+    setSaveAlias(checked);
+    setAliasError(null);
+    if (checked && !aliasRawName.trim()) {
+      const prefill = transaction?.company?.trim() || watchedCompany?.trim() || '';
+      if (prefill) setAliasRawName(prefill);
+    }
+  };
 
   const onSubmit = async (data: EditFormValues) => {
     if (!transaction) return;
 
     const formattedCategory = data.category?.trim() ? data.category.trim() : 'Sem categoria';
+    const formattedCompany = data.company?.trim() || '';
+
+    if (saveAlias) {
+      if (!aliasRawName.trim()) {
+        setAliasError('Informe o trecho que aparece no CSV.');
+        return;
+      }
+      if (!formattedCompany) {
+        setAliasError('Informe o nome da empresa acima para criar o apelido.');
+        return;
+      }
+      setAliasError(null);
+    }
 
     try {
       await onUpdateTransaction({
         id: transaction.id,
         description: data.description.trim(),
-        company: data.company?.trim() || '',
+        company: formattedCompany,
         category: formattedCategory,
       });
+
+      if (saveAlias && formattedCompany) {
+        try {
+          await addAlias({
+            rawName: aliasRawName.trim(),
+            displayName: formattedCompany,
+            defaultCategory:
+              formattedCategory !== 'Sem categoria' ? formattedCategory : undefined,
+          });
+        } catch {
+          // Toast de erro já disparado pelo hook useCompanyAliases
+        }
+      }
+
+      resetAliasState();
       onClose();
     } catch (error) {
       // Toast já tratado no hook
     }
   };
 
+  const handleClose = () => {
+    resetAliasState();
+    onClose();
+  };
+
   if (!transaction) return null;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Editar Transação" maxWidth="md">
+    <Modal isOpen={isOpen} onClose={handleClose} title="Editar Transação" maxWidth="md">
       {/* Resumo da Transação */}
       <div className="mb-5 p-3.5 bg-slate-950/60 border border-slate-800/80 rounded-2xl flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -121,9 +182,23 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
           {...register('category')}
         />
 
+        {/* Criar apelido de empresa */}
+        <AliasOptionFields
+          enabled={saveAlias}
+          onToggle={handleToggleSaveAlias}
+          rawName={aliasRawName}
+          onRawNameChange={(value) => {
+            setAliasRawName(value);
+            if (aliasError) setAliasError(null);
+          }}
+          company={watchedCompany}
+          category={watchedCategory}
+          error={aliasError}
+        />
+
         {/* Ações */}
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-800">
-          <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
+          <Button type="button" variant="outline" onClick={handleClose} disabled={isSubmitting}>
             Cancelar
           </Button>
           <Button type="submit" isLoading={isSubmitting}>

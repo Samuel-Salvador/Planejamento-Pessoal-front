@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -6,8 +6,10 @@ import { Modal } from '../common/Modal';
 import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import { Button } from '../common/Button';
+import { AliasOptionFields } from './AliasOptionFields';
 import { TransactionType } from '../../types';
 import { CreateTransactionDTO } from '../../hooks/useTransactions';
+import { useCompanyAliases } from '../../hooks/useCompanyAliases';
 
 const transactionSchema = z.object({
   description: z.string().min(1, 'Descrição é obrigatória'),
@@ -38,6 +40,11 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   onAddTransaction,
 }) => {
   const allGroups = Array.from(new Set(['Dia a dia', ...(groups || [])]));
+  const { addAlias } = useCompanyAliases();
+
+  const [saveAlias, setSaveAlias] = useState(false);
+  const [aliasRawName, setAliasRawName] = useState('');
+  const [aliasError, setAliasError] = useState<string | null>(null);
 
   const {
     register,
@@ -61,18 +68,62 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   });
 
   const selectedType = watch('type');
+  const watchedCompany = watch('company');
+  const watchedCategory = watch('category');
+
+  const resetAliasState = () => {
+    setSaveAlias(false);
+    setAliasRawName('');
+    setAliasError(null);
+  };
+
+  const handleToggleSaveAlias = (checked: boolean) => {
+    setSaveAlias(checked);
+    setAliasError(null);
+    if (checked && !aliasRawName.trim() && watchedCompany?.trim()) {
+      setAliasRawName(watchedCompany.trim());
+    }
+  };
 
   const onSubmit = async (data: TransactionFormValues) => {
+    const formattedCategory = data.category?.trim() ? data.category.trim() : 'Sem categoria';
+    const formattedCompany = data.company?.trim() ? data.company.trim() : undefined;
+
+    if (saveAlias) {
+      if (!aliasRawName.trim()) {
+        setAliasError('Informe o trecho que aparece no CSV.');
+        return;
+      }
+      if (!formattedCompany) {
+        setAliasError('Informe o nome da empresa acima para criar o apelido.');
+        return;
+      }
+      setAliasError(null);
+    }
+
     try {
-      const formattedCategory = data.category?.trim() ? data.category.trim() : 'Sem categoria';
-      const formattedCompany = data.company?.trim() ? data.company.trim() : undefined;
       await onAddTransaction({
         ...data,
         description: data.description.trim(),
         company: formattedCompany,
         category: formattedCategory,
       });
+
+      if (saveAlias && formattedCompany) {
+        try {
+          await addAlias({
+            rawName: aliasRawName.trim(),
+            displayName: formattedCompany,
+            defaultCategory:
+              formattedCategory !== 'Sem categoria' ? formattedCategory : undefined,
+          });
+        } catch {
+          // Toast de erro já disparado pelo hook useCompanyAliases
+        }
+      }
+
       reset();
+      resetAliasState();
       onClose();
     } catch (error) {
       // O toast de erro é disparado pelo hook
@@ -81,6 +132,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
   const handleClose = () => {
     reset();
+    resetAliasState();
     onClose();
   };
 
@@ -109,6 +161,20 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           placeholder="Ex.: Alimentação, Transporte (ou deixe em branco)"
           error={errors.category?.message}
           {...register('category')}
+        />
+
+        {/* Criar apelido de empresa */}
+        <AliasOptionFields
+          enabled={saveAlias}
+          onToggle={handleToggleSaveAlias}
+          rawName={aliasRawName}
+          onRawNameChange={(value) => {
+            setAliasRawName(value);
+            if (aliasError) setAliasError(null);
+          }}
+          company={watchedCompany}
+          category={watchedCategory}
+          error={aliasError}
         />
 
         {/* Linha dupla: Data e Parcelas */}

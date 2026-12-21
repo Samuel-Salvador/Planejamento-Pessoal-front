@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import {
   parseNubankCsv,
+  findMatchingAlias,
   ParsedCsvTransaction,
   IgnoredCsvRow,
 } from '../../utils/csvParser';
@@ -212,10 +213,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
     return trimmed;
   };
 
-  const findExistingAlias = (rawTitle: string) => {
-    const normalized = rawTitle.trim().toLowerCase();
-    return aliases.find((a) => a.rawName.trim().toLowerCase() === normalized);
-  };
+  const findExistingAlias = (rawTitle: string) => findMatchingAlias(rawTitle, aliases);
 
   // Retorna se o item tem alteração de empresa e/ou categoria ainda não salva no apelido
   const getAliasPendingAction = (
@@ -223,6 +221,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
   ): {
     mode: 'create' | 'update';
     existingId?: number;
+    existingRawName?: string;
     companyChanged: boolean;
     categoryChanged: boolean;
   } | null => {
@@ -236,7 +235,13 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
       const companyChanged = existing.displayName.trim() !== currentCompany;
       const categoryChanged = (existing.defaultCategory?.trim() || undefined) !== currentCategory;
       if (companyChanged || categoryChanged) {
-        return { mode: 'update', existingId: existing.id, companyChanged, categoryChanged };
+        return {
+          mode: 'update',
+          existingId: existing.id,
+          existingRawName: existing.rawName,
+          companyChanged,
+          categoryChanged,
+        };
       }
       return null;
     }
@@ -249,7 +254,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
     return null;
   };
 
-  // Deduplica por originalTitle para evitar criar/atualizar apelido duplicado em lote
+  // Deduplica por apelido existente (update) ou originalTitle (create) para evitar duplicação em lote
   const pendingAliases = useMemo(() => {
     const map = new Map<
       string,
@@ -264,12 +269,18 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
     for (const item of items) {
       const action = getAliasPendingAction(item);
       if (action) {
-        const key = item.originalTitle.trim().toLowerCase();
+        const key =
+          action.mode === 'update' && action.existingId
+            ? `update:${action.existingId}`
+            : `create:${item.originalTitle.trim().toLowerCase()}`;
         if (!map.has(key)) {
           map.set(key, {
             mode: action.mode,
             existingId: action.existingId,
-            rawName: item.originalTitle.trim(),
+            rawName:
+              action.mode === 'update' && action.existingRawName
+                ? action.existingRawName
+                : item.originalTitle.trim(),
             displayName: item.company.trim(),
             defaultCategory: normalizeDefaultCategory(item.category),
           });
@@ -280,11 +291,16 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
   }, [items, aliases]);
 
   const handleSaveSingleAlias = async (item: ParsedCsvTransaction) => {
-    const rawName = item.originalTitle.trim();
     const displayName = item.company.trim();
     const defaultCategory = normalizeDefaultCategory(item.category);
     const action = getAliasPendingAction(item);
-    if (!rawName || !displayName || !action) return;
+    if (!displayName || !action) return;
+
+    const rawName =
+      action.mode === 'update' && action.existingRawName
+        ? action.existingRawName.trim()
+        : item.originalTitle.trim();
+    if (!rawName) return;
 
     setSavingAliasId(item.id);
     try {
@@ -298,11 +314,11 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
       } else {
         await addAlias({ rawName, displayName, defaultCategory });
       }
-      // Atualiza automaticamente todas as linhas com o mesmo nome bruto
-      const normalized = rawName.toLowerCase();
+      // Atualiza automaticamente todas as linhas que contenham o trecho do apelido
+      const pattern = rawName.toLowerCase();
       setItems((prev) =>
         prev.map((row) =>
-          row.originalTitle.trim().toLowerCase() === normalized
+          row.originalTitle.trim().toLowerCase().includes(pattern)
             ? {
                 ...row,
                 company: displayName,
@@ -338,10 +354,10 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({
             defaultCategory: alias.defaultCategory,
           });
         }
-        const normalized = alias.rawName.toLowerCase();
+        const pattern = alias.rawName.trim().toLowerCase();
         setItems((prev) =>
           prev.map((row) =>
-            row.originalTitle.trim().toLowerCase() === normalized
+            row.originalTitle.trim().toLowerCase().includes(pattern)
               ? {
                   ...row,
                   company: alias.displayName,

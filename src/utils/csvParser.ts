@@ -16,22 +16,35 @@ export interface ParsedCsvTransaction {
 }
 
 /**
+ * Encontra o apelido cadastrado cujo rawName esteja contido no título (case-insensitive).
+ * Prioriza correspondências mais específicas (rawName mais longo).
+ */
+export function findMatchingAlias(
+  rawTitle: string,
+  aliases?: CompanyAlias[]
+): CompanyAlias | undefined {
+  if (!aliases || aliases.length === 0) return undefined;
+  const normalized = rawTitle.trim().toLowerCase();
+  if (!normalized) return undefined;
+
+  return aliases
+    .filter((alias) => {
+      const pattern = alias.rawName.trim().toLowerCase();
+      return pattern.length > 0 && normalized.includes(pattern);
+    })
+    .sort((a, b) => b.rawName.trim().length - a.rawName.trim().length)[0];
+}
+
+/**
  * Resolve o nome da empresa usando apelidos cadastrados pelo usuário
- * (correspondência exata case-insensitive após trim).
+ * (correspondência por contains case-insensitive após trim).
  */
 export function resolveCompanyAlias(
   rawTitle: string,
   aliases?: CompanyAlias[]
 ): { company: string; category: string; matchedAlias: boolean } {
   const cleaned = rawTitle.trim();
-  if (!aliases || aliases.length === 0) {
-    return { company: cleaned, category: 'Sem categoria', matchedAlias: false };
-  }
-
-  const normalized = cleaned.toLowerCase();
-  const match = aliases.find(
-    (alias) => alias.rawName.trim().toLowerCase() === normalized
-  );
+  const match = findMatchingAlias(cleaned, aliases);
 
   if (match) {
     return {
