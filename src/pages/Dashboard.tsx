@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTransactions } from '../hooks/useTransactions';
 import { Header } from '../components/layout/Header';
@@ -41,6 +41,7 @@ export const DashboardPage: React.FC = () => {
   const [month, setMonth] = useState<number>(currentDate.month);
   const [year, setYear] = useState<number>(currentDate.year);
   const [selectedGroup, setSelectedGroup] = useState<string>('Dia a dia');
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
   // Controle de Modais
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
@@ -66,6 +67,7 @@ export const DashboardPage: React.FC = () => {
 
   // Navegação de Mês
   const handlePrevMonth = () => {
+    setSelectedCategory(null);
     if (month > 1) {
       setMonth(month - 1);
     } else {
@@ -75,6 +77,7 @@ export const DashboardPage: React.FC = () => {
   };
 
   const handleNextMonth = () => {
+    setSelectedCategory(null);
     if (month < 12) {
       setMonth(month + 1);
     } else {
@@ -82,6 +85,13 @@ export const DashboardPage: React.FC = () => {
       setYear(year + 1);
     }
   };
+
+  const filteredTransactions = useMemo(() => {
+    if (!selectedCategory) return transactions;
+    return transactions.filter(
+      (tx) => (tx.category?.trim() || 'Outros') === selectedCategory
+    );
+  }, [transactions, selectedCategory]);
 
   const handleDeleteClick = (transaction: Transaction) => {
     setTransactionToDelete(transaction);
@@ -103,7 +113,10 @@ export const DashboardPage: React.FC = () => {
             <GroupSelector
               groups={user?.transactionGroups || []}
               selectedGroup={selectedGroup}
-              onSelectGroup={(grp) => setSelectedGroup(grp)}
+              onSelectGroup={(grp) => {
+                setSelectedGroup(grp);
+                setSelectedCategory(null);
+              }}
             />
           </div>
 
@@ -144,7 +157,7 @@ export const DashboardPage: React.FC = () => {
           {/* Tabela de Transações */}
           <div className="min-w-0 space-y-4">
             <TransactionTable
-              transactions={transactions}
+              transactions={filteredTransactions}
               isLoading={isLoading}
               onDeleteClick={handleDeleteClick}
               onEditClick={(tx) => setTransactionToEdit(tx)}
@@ -153,7 +166,11 @@ export const DashboardPage: React.FC = () => {
 
           {/* Gráfico Donut de Categorias */}
           <div className="min-w-0">
-            <CategoryDonutChart transactions={transactions} />
+            <CategoryDonutChart
+              transactions={transactions}
+              selectedCategory={selectedCategory}
+              onSelectCategory={setSelectedCategory}
+            />
           </div>
         </div>
       </main>
