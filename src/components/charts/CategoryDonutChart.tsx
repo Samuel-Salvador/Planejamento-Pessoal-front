@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from 'recharts';
+import { ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { Transaction } from '../../types';
 import { formatCurrency } from '../../utils';
 import { PieChart as PieIcon, X } from 'lucide-react';
@@ -88,32 +88,6 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
     onSelectCategory(selectedCategory === categoryName ? null : categoryName);
   };
 
-  const CustomTooltip = ({ active, payload }: any) => {
-    if (active && payload && payload.length) {
-      const data = payload[0].payload;
-      return (
-        <div className="bg-slate-900 border border-slate-700/80 px-3.5 py-2 rounded-xl shadow-2xl backdrop-blur-md text-xs z-20">
-          <p className="font-semibold text-slate-200 flex items-center gap-1.5">
-            <span
-              className="w-2.5 h-2.5 rounded-full inline-block"
-              style={{ backgroundColor: data.color }}
-            />
-            {data.name}
-          </p>
-          <div className="flex items-baseline gap-2 mt-1">
-            <p className="text-slate-100 font-bold text-sm tabular-nums">
-              {formatCurrency(data.value)}
-            </p>
-            <span className="text-xs font-semibold tabular-nums" style={{ color: data.color }}>
-              {formatPercentage(data.percentage)}
-            </span>
-          </div>
-        </div>
-      );
-    }
-    return null;
-  };
-
   return (
     <div className="w-full bg-slate-900/80 border border-slate-800/80 rounded-2xl p-6 shadow-xl backdrop-blur-sm flex flex-col">
       <div className="flex items-center justify-between gap-2 mb-2">
@@ -169,7 +143,6 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
                 );
               })}
             </Pie>
-            <Tooltip content={<CustomTooltip />} wrapperStyle={{ zIndex: 20 }} />
           </PieChart>
         </ResponsiveContainer>
 
